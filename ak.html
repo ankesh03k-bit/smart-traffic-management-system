@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Traffic Management & Analytics</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-color: #f8fafc;
+            --accent-blue: #38bdf8;
+            --red-light: #ef4444;
+            --yellow-light: #f59e0b;
+            --green-light: #22c55e;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-bottom: 50px;
+        }
+
+        header { text-align: center; padding: 1.5rem; }
+        h1 { margin: 0; color: var(--accent-blue); }
+
+        /* Dashboard Layout */
+        .main-container {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            max-width: 1000px;
+            width: 95%;
+        }
+
+        .traffic-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+        }
+
+        .lane-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 4px solid transparent;
+            transition: 0.3s;
+        }
+
+        .lane-card.active { border-bottom-color: var(--green-light); transform: translateY(-5px); }
+
+        .light-box {
+            background: #000;
+            width: 40px;
+            padding: 8px;
+            border-radius: 20px;
+            margin: 10px auto;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .bulb { width: 25px; height: 25px; border-radius: 50%; background: #334155; }
+        .lane-card.red .b-red { background: var(--red-light); box-shadow: 0 0 10px var(--red-light); }
+        .lane-card.yellow .b-yellow { background: var(--yellow-light); box-shadow: 0 0 10px var(--yellow-light); }
+        .lane-card.green .b-green { background: var(--green-light); box-shadow: 0 0 10px var(--green-light); }
+
+        .timer { font-size: 1.8rem; font-weight: bold; margin: 5px 0; }
+        
+        /* Chart Section */
+        .chart-container {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+
+        .controls { display: flex; justify-content: center; gap: 15px; }
+        button {
+            padding: 12px 24px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .emergency-btn { background: var(--red-light); color: white; }
+        button:hover { opacity: 0.8; }
+
+        @media (max-width: 768px) {
+            .traffic-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>STMS Control Center</h1>
+    <p>Real-time Traffic Density Analysis</p>
+</header>
+
+<div class="main-container">
+    <div class="traffic-grid">
+        <div id="card-0" class="lane-card red">
+            <strong>North</strong>
+            <div class="light-box"><div class="bulb b-red"></div><div class="bulb b-yellow"></div><div class="bulb b-green"></div></div>
+            <div class="timer" id="timer-0">0</div>
+            <small>Cars: <span id="v-0">0</span></small>
+        </div>
+        <div id="card-1" class="lane-card red">
+            <strong>East</strong>
+            <div class="light-box"><div class="bulb b-red"></div><div class="bulb b-yellow"></div><div class="bulb b-green"></div></div>
+            <div class="timer" id="timer-1">0</div>
+            <small>Cars: <span id="v-1">0</span></small>
+        </div>
+        <div id="card-2" class="lane-card red">
+            <strong>South</strong>
+            <div class="light-box"><div class="bulb b-red"></div><div class="bulb b-yellow"></div><div class="bulb b-green"></div></div>
+            <div class="timer" id="timer-2">0</div>
+            <small>Cars: <span id="v-2">0</span></small>
+        </div>
+        <div id="card-3" class="lane-card red">
+            <strong>West</strong>
+            <div class="light-box"><div class="bulb b-red"></div><div class="bulb b-yellow"></div><div class="bulb b-green"></div></div>
+            <div class="timer" id="timer-3">0</div>
+            <small>Cars: <span id="v-3">0</span></small>
+        </div>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="trafficChart"></canvas>
+    </div>
+
+    <div class="controls">
+        <button class="emergency-btn" onclick="triggerEmergency()">🚨 Emergency Mode</button>
+    </div>
+</div>
+
+<script>
+    // --- Chart Setup ---
+    const ctx = document.getElementById('trafficChart').getContext('2d');
+    const trafficData = {
+        labels: [],
+        datasets: [
+            { label: 'North', borderColor: '#38bdf8', data: [], tension: 0.4 },
+            { label: 'East', borderColor: '#f472b6', data: [], tension: 0.4 },
+            { label: 'South', borderColor: '#fbbf24', data: [], tension: 0.4 },
+            { label: 'West', borderColor: '#a78bfa', data: [], tension: 0.4 }
+        ]
+    };
+
+    const config = {
+        type: 'line',
+        data: trafficData,
+        options: {
+            responsive: true,
+            plugins: { legend: { labels: { color: 'white' } } },
+            scales: {
+                y: { grid: { color: '#334155' }, ticks: { color: 'white' }, beginAtZero: true },
+                x: { grid: { display: false }, ticks: { color: 'white' } }
+            }
+        }
+    };
+    const myChart = new Chart(ctx, config);
+
+    // --- Logic ---
+    let isEmergency = false;
+
+    function updateChart(counts) {
+        const now = new Date().toLocaleTimeString().split(' ')[0];
+        trafficData.labels.push(now);
+        counts.forEach((count, i) => trafficData.datasets[i].data.push(count));
+        
+        if (trafficData.labels.length > 10) {
+            trafficData.labels.shift();
+            trafficData.datasets.forEach(ds => ds.data.shift());
+        }
+        myChart.update();
+    }
+
+    async function startSystem() {
+        while(true) {
+            for(let i=0; i<4; i++) {
+                let carCount = Math.floor(Math.random() * 25);
+                let currentCounts = [0,0,0,0].map((_, idx) => idx === i ? carCount : Math.floor(Math.random()*15));
+                updateChart(currentCounts);
+
+                let greenTime = isEmergency ? 12 : Math.min(Math.max(5 + carCount, 5), 25);
+                
+                // Green Phase
+                for(let t=greenTime; t>=0; t--) {
+                    document.getElementById(`card-${i}`).className = 'lane-card green active';
+                    document.getElementById(`timer-${i}`).innerText = t;
+                    document.getElementById(`v-${i}`).innerText = carCount;
+                    await new Promise(r => setTimeout(r, 1000));
+                }
+
+                // Yellow Phase
+                for(let t=2; t>=0; t--) {
+                    document.getElementById(`card-${i}`).className = 'lane-card yellow';
+                    document.getElementById(`timer-${i}`).innerText = t;
+                    await new Promise(r => setTimeout(r, 1000));
+                }
+
+                document.getElementById(`card-${i}`).className = 'lane-card red';
+                document.getElementById(`timer-${i}`).innerText = '0';
+                isEmergency = false;
+            }
+        }
+    }
+
+    function triggerEmergency() {
+        isEmergency = true;
+        alert("Emergency Priority Mode: Active");
+    }
+
+    startSystem();
+</script>
+
+</body>
+</html>
